@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Evertpad
+Comment=Text editor and log viewer
+Exec=evertpad %F
+Icon=evertpad
+Terminal=false
+Categories=Utility;TextEditor;Development;
+MimeType=text/plain;text/x-log;application/json;application/xml;text/xml;text/csv;application/gzip;inode/directory;
+StartupWMClass=evertpad

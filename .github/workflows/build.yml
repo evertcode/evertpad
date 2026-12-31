@@ -1,0 +1,121 @@
+# Tests the code on Linux after each change.
+# Builds the program for Windows, macOS and Linux when you push a tag like
+# v0.1.0, or when you press "Run workflow" on the Actions page of GitHub.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - name: Install the Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  build:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    strategy:
+      # If one system fails, still build the others.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: macos-apple-silicon, os: macos-15, target: aarch64-apple-darwin }
+          - { name: macos-intel, os: macos-15, target: x86_64-apple-darwin }
+          # An older Ubuntu, so the program also works on older systems.
+          - { name: linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PROGRAM: target/${{ matrix.target }}/release/evertpad
+      PACKAGE: evertpad-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+      - name: Install the Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev
+      - name: Put the Visual C++ library inside the program
+        if: runner.os == 'Windows'
+        run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
+      - name: Test
+        # The runner cannot always run Intel programs.
+        if: matrix.name != 'macos-intel'
+        run: cargo test --locked --target ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir "$PACKAGE" dist
+          cp "$PROGRAM.exe" README.md "$PACKAGE"
+          7z a "dist/$PACKAGE.zip" "$PACKAGE"
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir dist
+          ./assets/make-app.sh "$PROGRAM" Evertpad.app
+          ditto -c -k --keepParent Evertpad.app "dist/$PACKAGE.zip"
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$PACKAGE/assets" dist
+          cp "$PROGRAM" README.md install.sh "$PACKAGE"
+          cp assets/evertpad.desktop assets/evertpad.png assets/evertpad.svg "$PACKAGE/assets"
+          tar czf "dist/$PACKAGE.tar.gz" "$PACKAGE"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PACKAGE }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Put the files on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --title "Evertpad $TAG" --generate-notes

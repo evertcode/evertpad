@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- An "E" made of log lines. The colors are the levels: error, warning, info. -->
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26324f"/>
+      <stop offset="1" stop-color="#121a2e"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="448" height="448" rx="100" fill="url(#back)"/>
+  <rect x="136" y="124" width="56" height="264" rx="20" fill="#f4f6fb"/>
+  <rect x="216" y="124" width="176" height="56" rx="20" fill="#ff5d5d"/>
+  <rect x="216" y="228" width="120" height="56" rx="20" fill="#ffc53d"/>
+  <rect x="216" y="332" width="176" height="56" rx="20" fill="#3fb6ff"/>
+</svg>
