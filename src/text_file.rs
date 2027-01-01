@@ -16,6 +16,7 @@ pub const MAX_EDITOR_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FileKind {
+    Text,
     Json,
     Xml,
     Yaml,
@@ -24,33 +25,95 @@ pub enum FileKind {
     Ini,
     Properties,
     Csv,
-    Text,
+    Markdown,
+    Bash,
+    Make,
+    Diff,
+    Html,
+    Css,
+    JavaScript,
+    TypeScript,
+    Tsx,
+    Php,
+    Java,
+    Python,
+    CSharp,
+    C,
+    Cpp,
+    Go,
+    Rust,
+    Kotlin,
+    Ruby,
     /// Logs and "one JSON per line" files. These open in the log viewer.
     Log,
 }
 
+/// What we know about one kind of file.
+struct KindInfo {
+    kind: FileKind,
+    label: &'static str,
+    /// The name of the syntax highlighter.
+    language: &'static str,
+    /// The first one is for the suggested name of a new file.
+    extensions: &'static [&'static str],
+}
+
+const fn info(
+    kind: FileKind,
+    label: &'static str,
+    language: &'static str,
+    extensions: &'static [&'static str],
+) -> KindInfo {
+    KindInfo {
+        kind,
+        label,
+        language,
+        extensions,
+    }
+}
+
+/// In the order of the `FileKind` enum, which is also the order of the menu.
+#[rustfmt::skip]
+const KINDS: [KindInfo; 29] = [
+    info(FileKind::Text, "Plain Text", "text", &["txt", "text"]),
+    info(FileKind::Json, "JSON", "json", &["json", "geojson", "webmanifest"]),
+    info(FileKind::Xml, "XML", "xml", &["xml", "xsd", "xsl", "xslt", "svg", "wsdl", "xhtml", "plist", "csproj", "config", "pom"]),
+    info(FileKind::Yaml, "YAML", "yaml", &["yaml", "yml"]),
+    info(FileKind::Toml, "TOML", "toml", &["toml"]),
+    info(FileKind::Sql, "SQL", "sql", &["sql", "ddl", "dml", "psql", "plsql"]),
+    info(FileKind::Ini, "INI", "ini", &["ini", "cfg", "conf", "inf", "reg", "service", "desktop", "editorconfig", "gitconfig"]),
+    info(FileKind::Properties, "Properties", "properties", &["properties", "env"]),
+    info(FileKind::Csv, "CSV", "csv", &["csv", "tsv", "psv"]),
+    info(FileKind::Markdown, "Markdown", "markdown", &["md", "markdown", "mdx"]),
+    info(FileKind::Bash, "Shell script", "bash", &["sh", "bash", "zsh", "ksh", "bashrc", "bash_profile", "bash_aliases", "zshrc", "profile"]),
+    info(FileKind::Make, "Makefile", "make", &["mk", "mak", "make"]),
+    info(FileKind::Diff, "Diff", "diff", &["diff", "patch"]),
+    info(FileKind::Html, "HTML", "html", &["html", "htm"]),
+    info(FileKind::Css, "CSS", "css", &["css", "scss", "less"]),
+    info(FileKind::JavaScript, "JavaScript", "javascript", &["js", "mjs", "cjs", "jsx"]),
+    info(FileKind::TypeScript, "TypeScript", "typescript", &["ts", "mts", "cts"]),
+    info(FileKind::Tsx, "TypeScript (TSX)", "tsx", &["tsx"]),
+    info(FileKind::Php, "PHP", "php", &["php", "phtml"]),
+    info(FileKind::Java, "Java", "java", &["java"]),
+    info(FileKind::Python, "Python", "python", &["py", "pyw", "pyi"]),
+    info(FileKind::CSharp, "C#", "csharp", &["cs", "csx"]),
+    info(FileKind::C, "C", "c", &["c"]),
+    info(FileKind::Cpp, "C++", "cpp", &["cpp", "cc", "cxx", "h", "hpp", "hh", "hxx"]),
+    info(FileKind::Go, "Go", "go", &["go"]),
+    info(FileKind::Rust, "Rust", "rust", &["rs"]),
+    info(FileKind::Kotlin, "Kotlin", "kotlin", &["kt", "kts"]),
+    info(FileKind::Ruby, "Ruby", "ruby", &["rb", "rake", "gemspec"]),
+    info(FileKind::Log, "Log", "text", &["log", "jsonl", "ndjson", "out", "err", "trace"]),
+];
+
 impl FileKind {
     /// The kinds that a person can choose, in the order of the menu.
-    pub const ALL: [Self; 10] = [
-        Self::Text,
-        Self::Json,
-        Self::Xml,
-        Self::Yaml,
-        Self::Toml,
-        Self::Sql,
-        Self::Ini,
-        Self::Properties,
-        Self::Csv,
-        Self::Log,
-    ];
+    pub fn all() -> impl ExactSizeIterator<Item = Self> {
+        KINDS.iter().map(|info| info.kind)
+    }
 
-    /// The usual extension, to suggest a name for a new file.
-    pub fn extension(self) -> &'static str {
-        match self {
-            Self::Text => "txt",
-            Self::Log => "log",
-            other => other.language(),
-        }
+    fn info(self) -> &'static KindInfo {
+        &KINDS[self as usize]
     }
 
     pub fn from_path(path: &Path) -> Self {
@@ -66,49 +129,53 @@ impl FileKind {
         if name.starts_with(".env") {
             return Self::Properties;
         }
-        match name.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("") {
-            "json" | "geojson" | "webmanifest" => Self::Json,
-            "xml" | "xsd" | "xsl" | "xslt" | "svg" | "wsdl" | "xhtml" | "plist" | "csproj"
-            | "config" | "pom" => Self::Xml,
-            "yaml" | "yml" => Self::Yaml,
-            "toml" => Self::Toml,
-            "sql" | "ddl" | "dml" | "psql" | "plsql" => Self::Sql,
-            "ini" | "cfg" | "conf" | "inf" | "reg" | "service" | "desktop" | "editorconfig"
-            | "gitconfig" => Self::Ini,
-            "properties" | "env" => Self::Properties,
-            "csv" | "tsv" | "psv" => Self::Csv,
-            "log" | "jsonl" | "ndjson" | "out" | "err" | "trace" => Self::Log,
-            _ => Self::Text,
+        match name.as_str() {
+            "makefile" | "gnumakefile" => return Self::Make,
+            "gemfile" | "rakefile" => return Self::Ruby,
+            _ => {}
+        }
+        let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
+        KINDS
+            .iter()
+            .find(|info| info.extensions.contains(&extension))
+            .map_or(Self::Text, |info| info.kind)
+    }
+
+    pub fn extensions(self) -> &'static [&'static str] {
+        self.info().extensions
+    }
+
+    /// A name for a new file.
+    pub fn suggested_name(self) -> String {
+        match self {
+            Self::Make => "Makefile".into(),
+            _ => format!("untitled.{}", self.extensions()[0]),
         }
     }
 
     /// The name of the syntax highlighter for this kind of file.
     pub fn language(self) -> &'static str {
-        match self {
-            Self::Json => "json",
-            Self::Xml => "xml",
-            Self::Yaml => "yaml",
-            Self::Toml => "toml",
-            Self::Sql => "sql",
-            Self::Ini => "ini",
-            Self::Properties => "properties",
-            Self::Csv => "csv",
-            Self::Text | Self::Log => "text",
-        }
+        self.info().language
     }
 
     pub fn label(self) -> &'static str {
+        self.info().label
+    }
+
+    /// What the Tab key writes: real tabs, or this number of spaces.
+    pub fn tab(self) -> (usize, bool) {
         match self {
-            Self::Json => "JSON",
-            Self::Xml => "XML",
-            Self::Yaml => "YAML",
-            Self::Toml => "TOML",
-            Self::Sql => "SQL",
-            Self::Ini => "INI",
-            Self::Properties => "Properties",
-            Self::Csv => "CSV",
-            Self::Text => "Plain Text",
-            Self::Log => "Log",
+            // A Makefile does not work with spaces.
+            Self::Make | Self::Go => (4, true),
+            Self::Php
+            | Self::Java
+            | Self::Python
+            | Self::CSharp
+            | Self::C
+            | Self::Cpp
+            | Self::Rust
+            | Self::Kotlin => (4, false),
+            _ => (2, false),
         }
     }
 }
@@ -282,11 +349,15 @@ mod tests {
             ("app.log", FileKind::Log),
             ("app.log.3", FileKind::Log),
             ("events.jsonl", FileKind::Log),
+            ("Makefile", FileKind::Make),
+            (".bashrc", FileKind::Bash),
+            ("list.h", FileKind::Cpp),
         ] {
             assert_eq!(FileKind::from_path(Path::new(name)), kind, "{name}");
         }
-        for kind in FileKind::ALL {
-            let name = format!("untitled.{}", kind.extension());
+        for (ix, kind) in FileKind::all().enumerate() {
+            assert_eq!(kind as usize, ix, "the table has another order");
+            let name = kind.suggested_name();
             assert_eq!(FileKind::from_path(Path::new(&name)), kind, "{name}");
         }
     }

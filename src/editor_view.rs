@@ -33,6 +33,14 @@ pub enum FormatStyle {
     Minified,
 }
 
+fn tab_size(kind: FileKind) -> TabSize {
+    let (tab_size, hard_tabs) = kind.tab();
+    TabSize {
+        tab_size,
+        hard_tabs,
+    }
+}
+
 pub struct EditorView {
     /// Name of the backup file of this tab.
     id: String,
@@ -74,10 +82,7 @@ impl EditorView {
                 .indent_guides(true)
                 .searchable(true)
                 .soft_wrap(false)
-                .tab_size(TabSize {
-                    tab_size: 2,
-                    hard_tabs: false,
-                })
+                .tab_size(tab_size(kind))
                 .default_value(file.text)
         });
         Self::use_column_colors(&state, kind, cx);
@@ -294,6 +299,7 @@ impl EditorView {
         Self::use_column_colors(&self.state, kind, cx);
         self.state.update(cx, |state, cx| {
             state.set_highlighter(kind.language(), cx);
+            state.set_tab_size(tab_size(kind), cx);
         });
         self.check(cx);
     }
@@ -303,7 +309,8 @@ impl EditorView {
         if matches!(self.kind, FileKind::Json | FileKind::Xml) {
             return Some(self.kind);
         }
-        if self.chosen_kind {
+        // HTML also starts with "<", but formatting it as XML would break it.
+        if self.chosen_kind || !matches!(self.kind, FileKind::Text | FileKind::Log) {
             return None;
         }
         // For example, JSON that was pasted into a new file.

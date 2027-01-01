@@ -81,7 +81,9 @@ choose another one: for example, for JSON in a `.txt` file or in a new tab. This
 does not change the file. *Log* opens the log viewer.
 
 **Colors** also for YAML, TOML, SQL, INI (`.ini`, `.cfg`, `.conf`…), `.properties`,
-`.env` and CSV, where each column has its own color.
+`.env`, Markdown, shell scripts, Makefile, diff, HTML, CSS, JavaScript, TypeScript,
+PHP, Java, Python, C#, C, C++, Go, Rust, Kotlin and Ruby. In CSV, each column has its
+own color.
 
 **Folder panel** (Ctrl+B): see the files of a folder and click to open them.
 Ctrl+P finds a file by its name. Hidden files are in the list, but the search

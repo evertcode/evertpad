@@ -14,11 +14,13 @@ use gpui_kit::{
         ThemeMode, TitleBar, WindowExt as _,
         button::{Button, ButtonVariant, ButtonVariants as _},
         checkbox::Checkbox,
+        command::{Command, CommandItem, CommandState},
         dialog::DialogButtonProps,
         h_flex,
         input::{Input, InputState},
         menu::{DropdownMenu as _, PopupMenuItem},
         notification::Notification,
+        popover::Popover,
         resizable::{ResizableState, h_resizable, resizable_panel},
         status_bar::StatusBar,
         tab::{Tab, TabBar},
@@ -234,6 +236,8 @@ pub struct Workspace {
     backup_failed: bool,
     /// Checked on each redraw. See `schedule_backup`.
     needs_backup: bool,
+    /// Some while the list with the types of file is open.
+    kind_list: Option<Entity<CommandState>>,
 }
 
 impl Workspace {
@@ -260,6 +264,7 @@ impl Workspace {
             backup_again: false,
             backup_failed: false,
             needs_backup: false,
+            kind_list: None,
         };
         this.focus_handle.focus(window, cx);
         // Notifications need the window to be ready, so wait a moment.
@@ -876,34 +881,71 @@ impl Workspace {
             },
         };
         let has_path = content.path(cx).is_some();
+        let open = cx.listener(|this, open: &bool, window, cx| {
+            this.kind_list = open.then(|| cx.new(|cx| CommandState::new(window, cx)));
+            match &this.kind_list {
+                // Now the keyboard writes in the search box.
+                Some(list) => list.focus_handle(cx).focus(window, cx),
+                None => this.focus_active(window, cx),
+            }
+            cx.notify();
+        });
+        let popover = Popover::new("kind-list")
+            .anchor(Anchor::BottomRight)
+            .p_0()
+            .trigger(
+                Button::new("kind")
+                    .ghost()
+                    .xsmall()
+                    .label(current.label())
+                    .tooltip("Choose the type of file"),
+            )
+            .open(self.kind_list.is_some())
+            .on_open_change(open);
+        let Some(list) = self.kind_list.clone() else {
+            return popover;
+        };
         let view = cx.weak_entity();
-        Button::new("kind")
-            .ghost()
-            .xsmall()
-            .label(current.label())
-            .tooltip("Choose the type of file")
-            .dropdown_menu_with_anchor(Anchor::BottomRight, move |mut menu, _, _| {
-                for kind in FileKind::ALL {
-                    let view = view.clone();
-                    let (label, needs_file) = match kind {
-                        FileKind::Log => ("Log (read only)", true),
-                        _ => (kind.label(), false),
-                    };
-                    if needs_file {
-                        menu = menu.separator();
-                    }
-                    menu = menu.item(
-                        PopupMenuItem::new(label)
-                            .checked(kind == current)
-                            .disabled(needs_file && !has_path)
-                            .on_click(move |_, window, cx| {
-                                view.update(cx, |this, cx| this.choose_kind(kind, window, cx))
-                                    .ok();
-                            }),
-                    );
-                }
-                menu
-            })
+        popover.content(move |_, _, _| {
+            let view = view.clone();
+            let items = FileKind::all().map(|kind| {
+                let is_log = kind == FileKind::Log;
+                CommandItem::new()
+                    .label(if is_log {
+                        "Log (read only)"
+                    } else {
+                        kind.label()
+                    })
+                    .keywords(kind.extensions().iter().map(|ext| format!(".{ext}")))
+                    .checked(kind == current)
+                    // The log viewer reads from the disk.
+                    .disabled(is_log && !has_path)
+            });
+            Command::new(&list)
+                .items(items)
+                .placeholder("Type or extension")
+                .empty(|_, _, _| "No type with this name")
+                .bordered(false)
+                .small()
+                .w(px(230.))
+                .on_confirm(move |ix, window, cx| {
+                    view.update(cx, |this, cx| {
+                        this.kind_list = None;
+                        this.focus_active(window, cx);
+                        if let Some(kind) = FileKind::all().nth(ix.row) {
+                            this.choose_kind(kind, window, cx);
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+                })
+        })
+    }
+
+    fn focus_active(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(content) = self.active() {
+            content.focus(window, cx);
+        }
     }
 
     fn check_editable(path: &Path) -> Result<()> {
@@ -1248,7 +1290,7 @@ impl Workspace {
         let name = path.as_deref().and_then(Path::file_name);
         let name = match name {
             Some(name) => name.to_string_lossy().into_owned(),
-            None => format!("untitled.{}", editor.read(cx).kind().extension()),
+            None => editor.read(cx).kind().suggested_name(),
         };
         let new_path = cx.prompt_for_new_path(&folder, Some(&name));
         cx.spawn_in(window, async move |this, cx| {
