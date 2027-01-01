@@ -30,6 +30,29 @@ pub enum FileKind {
 }
 
 impl FileKind {
+    /// The kinds that a person can choose, in the order of the menu.
+    pub const ALL: [Self; 10] = [
+        Self::Text,
+        Self::Json,
+        Self::Xml,
+        Self::Yaml,
+        Self::Toml,
+        Self::Sql,
+        Self::Ini,
+        Self::Properties,
+        Self::Csv,
+        Self::Log,
+    ];
+
+    /// The usual extension, to suggest a name for a new file.
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Text => "txt",
+            Self::Log => "log",
+            other => other.language(),
+        }
+    }
+
     pub fn from_path(path: &Path) -> Self {
         let name = path
             .file_name()
@@ -261,6 +284,10 @@ mod tests {
             ("events.jsonl", FileKind::Log),
         ] {
             assert_eq!(FileKind::from_path(Path::new(name)), kind, "{name}");
+        }
+        for kind in FileKind::ALL {
+            let name = format!("untitled.{}", kind.extension());
+            assert_eq!(FileKind::from_path(Path::new(&name)), kind, "{name}");
         }
     }
 

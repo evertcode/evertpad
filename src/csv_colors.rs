@@ -1,6 +1,6 @@
 //! Colors for CSV files: each column has its own color.
 
-use std::{ops::Range, rc::Rc};
+use std::{ops::Range, rc::Rc, time::Duration};
 
 use gpui_kit::{
     HighlightStyle, SharedString, Window,
@@ -8,6 +8,7 @@ use gpui_kit::{
         EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter,
         InputHighlighterFactory, Rope, RopeExt as _,
     },
+    component::highlighter::SyntaxHighlighter,
 };
 
 /// Styles that exist in the light and in the dark theme.
@@ -16,8 +17,80 @@ const SEPARATORS: [char; 4] = [',', ';', '\t', '|'];
 
 pub fn factory() -> InputHighlighterFactory {
     Rc::new(|language| {
-        (language == "csv").then(|| Box::new(CsvColors::default()) as Box<dyn InputHighlighter>)
+        if language == "csv" {
+            return Some(Box::new(CsvColors::default()));
+        }
+        // The tab was a CSV, and now it is something else.
+        (language != "text")
+            .then(|| Box::new(OtherColors::new(language)) as Box<dyn InputHighlighter>)
     })
+}
+
+/// Colors for the other languages. The normal highlighter of the editor is
+/// private. This one reads the text in the UI thread and cannot fold.
+struct OtherColors {
+    highlighter: SyntaxHighlighter,
+    /// The text needs too much time, so show it with no colors.
+    too_slow: bool,
+}
+
+/// The window does not answer while the colors are being prepared.
+const MAX_WAIT: Duration = Duration::from_millis(300);
+
+impl OtherColors {
+    fn new(language: &str) -> Self {
+        Self {
+            highlighter: SyntaxHighlighter::new(language),
+            too_slow: false,
+        }
+    }
+}
+
+impl InputHighlighter for OtherColors {
+    fn language(&self) -> SharedString {
+        self.highlighter.language().clone()
+    }
+
+    fn update(
+        &mut self,
+        edit: Option<InputEdit>,
+        text: &Rope,
+        _: bool,
+        _: &mut Window,
+        _: &mut gpui_kit::Context<EditorState>,
+    ) {
+        if !self.too_slow {
+            let edit = edit.map(|edit| {
+                let point = |point: gpui_kit::base::input::Point| {
+                    tree_sitter::Point::new(point.row, point.column)
+                };
+                tree_sitter::InputEdit {
+                    start_byte: edit.start_byte,
+                    old_end_byte: edit.old_end_byte,
+                    new_end_byte: edit.new_end_byte,
+                    start_position: point(edit.start_position),
+                    old_end_position: point(edit.old_end_position),
+                    new_end_position: point(edit.new_end_position),
+                }
+            });
+            self.too_slow = !self.highlighter.update(edit, text, Some(MAX_WAIT));
+        }
+    }
+
+    fn styles(
+        &self,
+        range: &Range<usize>,
+        resolver: &dyn HighlightStyleResolver,
+    ) -> Vec<(Range<usize>, HighlightStyle)> {
+        if self.too_slow {
+            return vec![(range.clone(), HighlightStyle::default())];
+        }
+        self.highlighter.styles(range, resolver)
+    }
+
+    fn fold_ranges(&self, _: &Rope) -> Vec<FoldRange> {
+        Vec::new()
+    }
 }
 
 #[derive(Default)]

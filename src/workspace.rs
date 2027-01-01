@@ -39,7 +39,7 @@ use crate::{
     session::{
         self, Backup, SavedEditor, SavedFolder, SavedSession, SavedTab, SessionStore, Settings,
     },
-    text_file::{self, TextFile, TextFormat},
+    text_file::{self, FileKind, TextFile, TextFormat},
     zoom,
 };
 
@@ -362,11 +362,19 @@ impl Workspace {
             SavedTab::Editor(SavedEditor {
                 path: Some(path),
                 unsaved: false,
+                kind,
+                chosen_kind,
                 ..
             }) => {
                 // The file can be different now: maybe it is too big to edit.
                 let as_log = Self::check_editable(&path).is_err() && path.exists();
-                Self::load(&path, as_log, window, cx)
+                let content = Self::load(&path, as_log, window, cx)?;
+                if let Content::Editor(editor) = &content
+                    && chosen_kind
+                {
+                    editor.update(cx, |editor, cx| editor.choose_kind(kind, window, cx));
+                }
+                Ok(content)
             }
             SavedTab::Editor(saved) => {
                 let text = if saved.unsaved {
@@ -843,6 +851,61 @@ impl Workspace {
         }
     }
 
+    /// Use other colors for this tab, or the log viewer.
+    fn choose_kind(&mut self, kind: FileKind, window: &mut Window, cx: &mut Context<Self>) {
+        let in_log_viewer = matches!(self.active(), Some(Content::Log(_)));
+        if in_log_viewer != (kind == FileKind::Log) {
+            self.switch_view(window, cx);
+        }
+        // If the view did not change, `switch_view` already said why.
+        if kind != FileKind::Log
+            && let Some(editor) = self.active_editor()
+        {
+            editor.update(cx, |editor, cx| editor.choose_kind(kind, window, cx));
+        }
+    }
+
+    /// The kind of file in the status bar. Click it to choose another one.
+    fn render_kind(&self, content: &Content, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let current = match content {
+            Content::Log(_) => FileKind::Log,
+            // In the menu, "Log" is the log viewer.
+            _ => match content.document(cx).map(|document| document.kind(cx)) {
+                None | Some(FileKind::Log) => FileKind::Text,
+                Some(kind) => kind,
+            },
+        };
+        let has_path = content.path(cx).is_some();
+        let view = cx.weak_entity();
+        Button::new("kind")
+            .ghost()
+            .xsmall()
+            .label(current.label())
+            .tooltip("Choose the type of file")
+            .dropdown_menu_with_anchor(Anchor::BottomRight, move |mut menu, _, _| {
+                for kind in FileKind::ALL {
+                    let view = view.clone();
+                    let (label, needs_file) = match kind {
+                        FileKind::Log => ("Log (read only)", true),
+                        _ => (kind.label(), false),
+                    };
+                    if needs_file {
+                        menu = menu.separator();
+                    }
+                    menu = menu.item(
+                        PopupMenuItem::new(label)
+                            .checked(kind == current)
+                            .disabled(needs_file && !has_path)
+                            .on_click(move |_, window, cx| {
+                                view.update(cx, |this, cx| this.choose_kind(kind, window, cx))
+                                    .ok();
+                            }),
+                    );
+                }
+                menu
+            })
+    }
+
     fn check_editable(path: &Path) -> Result<()> {
         if std::fs::metadata(path)?.len() > text_file::MAX_EDITOR_BYTES {
             anyhow::bail!("This file is too big for the editor");
@@ -1183,7 +1246,10 @@ impl Workspace {
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_default();
         let name = path.as_deref().and_then(Path::file_name);
-        let name = name.map_or("untitled.txt".into(), |name| name.to_string_lossy());
+        let name = match name {
+            Some(name) => name.to_string_lossy().into_owned(),
+            None => format!("untitled.{}", editor.read(cx).kind().extension()),
+        };
         let new_path = cx.prompt_for_new_path(&folder, Some(&name));
         cx.spawn_in(window, async move |this, cx| {
             let result = new_path.await;
@@ -1547,6 +1613,7 @@ impl Workspace {
                 .right("Read only")
                 .when(log.read(cx).is_plain_file(), |this| {
                     this.right(switch("Open in editor"))
+                        .right(self.render_kind(content, cx))
                 }),
             Content::Editor(editor) => {
                 let view = editor.read(cx);
@@ -1594,7 +1661,7 @@ impl Workspace {
                                 move |_, _, cx| editor.update(cx, |editor, cx| editor.use_utf8(cx))
                             }),
                     )
-                    .right(view.kind().label())
+                    .right(self.render_kind(content, cx))
             }
         }
     }

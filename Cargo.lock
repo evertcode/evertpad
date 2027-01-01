@@ -1779,6 +1779,7 @@ dependencies = [
  "serde_json",
  "similar",
  "tempfile",
+ "tree-sitter",
  "tree-sitter-ini",
  "tree-sitter-properties",
  "tree-sitter-xml",

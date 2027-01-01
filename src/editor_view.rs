@@ -43,6 +43,8 @@ pub struct EditorView {
     state: Entity<EditorState>,
     path: Option<PathBuf>,
     kind: FileKind,
+    /// The user chose the kind, so it does not follow the extension.
+    chosen_kind: bool,
     format: TextFormat,
     /// The date of the file when we read it or saved it.
     modified: Option<SystemTime>,
@@ -96,6 +98,7 @@ impl EditorView {
             state,
             path,
             kind,
+            chosen_kind: false,
             format: file.format,
             modified: file.modified,
             dirty: false,
@@ -110,8 +113,7 @@ impl EditorView {
     }
 
     /// CSV has its own highlighter. The editor has no way to go back to the
-    /// normal one, so a CSV saved with another extension has no colors until it
-    /// is opened again.
+    /// normal one, so ours also has simple colors for the other kinds.
     fn use_column_colors(state: &Entity<EditorState>, kind: FileKind, cx: &mut Context<Self>) {
         if kind == FileKind::Csv {
             state.update(cx, |state, cx| {
@@ -137,6 +139,7 @@ impl EditorView {
         let mut this = Self::new(saved.path, saved.name, file, window, cx);
         this.id = saved.id;
         this.dirty = true;
+        this.chosen_kind = saved.chosen_kind;
         if this.kind != saved.kind {
             this.set_kind(saved.kind, cx);
         }
@@ -149,6 +152,7 @@ impl EditorView {
             path: self.path.clone(),
             name: self.name.clone(),
             kind: self.kind,
+            chosen_kind: self.chosen_kind,
             unsaved: self.dirty,
             format: self.format,
             modified: self.modified,
@@ -263,10 +267,26 @@ impl EditorView {
         self.dirty = false;
         if self.path.as_deref() != Some(path) {
             self.path = Some(path.to_path_buf());
-            self.set_kind(FileKind::from_path(path), cx);
+            let kind = FileKind::from_path(path);
+            // "notes.txt" says nothing about the kind, so keep the chosen one.
+            if kind != FileKind::Text || !self.chosen_kind {
+                self.chosen_kind = false;
+                self.set_kind(kind, cx);
+            }
         }
         cx.notify();
         Ok(())
+    }
+
+    /// The user chose the kind in the menu. The file does not change.
+    pub fn choose_kind(&mut self, kind: FileKind, window: &mut Window, cx: &mut Context<Self>) {
+        self.chosen_kind = true;
+        self.set_kind(kind, cx);
+        if self.tree.is_some() && self.data_kind(cx).is_none() {
+            self.tree = None;
+        }
+        self.state.focus_handle(cx).focus(window, cx);
+        cx.notify();
     }
 
     fn set_kind(&mut self, kind: FileKind, cx: &mut Context<Self>) {
@@ -282,6 +302,9 @@ impl EditorView {
     fn data_kind(&self, cx: &App) -> Option<FileKind> {
         if matches!(self.kind, FileKind::Json | FileKind::Xml) {
             return Some(self.kind);
+        }
+        if self.chosen_kind {
+            return None;
         }
         // For example, JSON that was pasted into a new file.
         let mut chars = self.state.read(cx).text().chars();
@@ -378,6 +401,8 @@ impl EditorView {
             FileKind::Json => format::check_json,
             FileKind::Xml => format::check_xml,
             _ => {
+                // An older check must not show its result now.
+                self._check = Task::ready(());
                 self.show_issue(None, cx);
                 return;
             }

@@ -84,6 +84,9 @@ pub struct SavedEditor {
     /// The title of a tab that has no file yet.
     pub name: String,
     pub kind: FileKind,
+    /// True if the user chose the kind. If not, it comes from the extension.
+    #[serde(default)]
+    pub chosen_kind: bool,
     /// True if there is a backup with unsaved text.
     pub unsaved: bool,
     pub format: TextFormat,
@@ -333,6 +336,7 @@ mod tests {
                 path: None,
                 name: "Untitled 1".into(),
                 kind: FileKind::Json,
+                chosen_kind: true,
                 unsaved,
                 format: TextFormat::default(),
                 modified: Some(SystemTime::now()),

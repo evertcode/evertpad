@@ -76,6 +76,10 @@ Formatting never changes the values. JSON can also fold. *Tree* (Ctrl+T) shows t
 structure: open and close each part, and copy its path, like `user.address.city`
 or `/project/dependency[2]/@id`.
 
+The type of a file comes from its extension. Click the type at the bottom right to
+choose another one: for example, for JSON in a `.txt` file or in a new tab. This
+does not change the file. *Log* opens the log viewer.
+
 **Colors** also for YAML, TOML, SQL, INI (`.ini`, `.cfg`, `.conf`…), `.properties`,
 `.env` and CSV, where each column has its own color.
 
