@@ -3,6 +3,10 @@
 A fast text editor and log viewer, built with Rust and
 [GPUI](https://gpui.rs) (through [GPUI Kit](https://gpui-kit.com)).
 
+![A log in Evertpad: colors for each level, a time filter, hidden lines and the folder panel](docs/log-viewer.png)
+
+![A JSON file in the dark theme, with its tree on the right](docs/json-tree.png)
+
 ## Install
 
 ### Download it
