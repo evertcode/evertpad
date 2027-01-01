@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.0 (not published yet)
+## 0.1.0
 
 The first version.
 
