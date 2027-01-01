@@ -1,5 +1,7 @@
 # Evertpad
 
+[![Build](https://github.com/evertcode/evertpad/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/evertcode/evertpad/actions/workflows/build.yml)
+
 A fast text editor and log viewer, built with Rust and
 [GPUI](https://gpui.rs) (through [GPUI Kit](https://gpui-kit.com)).
 
@@ -164,7 +166,8 @@ Set `EVERTPAD_HOME` to use another folder.
 ## New versions
 
 GitHub tests the code after each change. To make packages for the three systems,
-change `version` in `Cargo.toml`, run `cargo check` and commit. Then push a tag:
+change `version` in `Cargo.toml`, write the changes in `CHANGELOG.md`, run
+`cargo check` and commit. Then push a tag:
 
 ```sh
 git tag v0.1.0

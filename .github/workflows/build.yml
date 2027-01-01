@@ -27,6 +27,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - name: Name of the saved libraries
+        id: cache
+        run: echo "key=test-$(rustc --version | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - name: Use the libraries compiled in the last run
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cache.outputs.key }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
+          restore-keys: ${{ steps.cache.outputs.key }}-
       - name: Install the Linux libraries
         run: |
           sudo apt-get update
@@ -77,23 +89,28 @@ jobs:
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
 
+      - name: Licenses of the libraries in the program
+        run: $(command -v python3 || command -v python) assets/licenses.py ${{ matrix.target }} THIRD-PARTY-LICENSES.txt
+
       - name: Package (Windows)
         if: runner.os == 'Windows'
         run: |
           mkdir "$PACKAGE" dist
-          cp "$PROGRAM.exe" README.md "$PACKAGE"
+          cp "$PROGRAM.exe" README.md THIRD-PARTY-LICENSES.txt "$PACKAGE"
           7z a "dist/$PACKAGE.zip" "$PACKAGE"
       - name: Package (macOS)
         if: runner.os == 'macOS'
         run: |
           mkdir dist
           ./assets/make-app.sh "$PROGRAM" Evertpad.app
-          ditto -c -k --keepParent Evertpad.app "dist/$PACKAGE.zip"
+          mkdir "$PACKAGE"
+          mv Evertpad.app README.md THIRD-PARTY-LICENSES.txt "$PACKAGE"
+          ditto -c -k --keepParent "$PACKAGE" "dist/$PACKAGE.zip"
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
           mkdir -p "$PACKAGE/assets" dist
-          cp "$PROGRAM" README.md install.sh "$PACKAGE"
+          cp "$PROGRAM" README.md THIRD-PARTY-LICENSES.txt install.sh "$PACKAGE"
           cp assets/evertpad.desktop assets/evertpad.png assets/evertpad.svg "$PACKAGE/assets"
           tar czf "dist/$PACKAGE.tar.gz" "$PACKAGE"
 

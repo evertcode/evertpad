@@ -2,7 +2,11 @@
 name = "evertpad"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100"
 description = "A text editor and log viewer built with Rust and GPUI"
+repository = "https://github.com/evertcode/evertpad"
+# This is a program, not a library: do not publish it on crates.io by mistake.
+publish = false
 
 [features]
 # Lets a script drive the real window (clicks, keys, screenshots). For testing only.
