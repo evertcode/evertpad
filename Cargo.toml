@@ -7,6 +7,7 @@ description = "A text editor and log viewer built with Rust and GPUI"
 repository = "https://github.com/evertcode/evertpad"
 # This is a program, not a library: do not publish it on crates.io by mistake.
 publish = false
+license = "MIT"
 
 [features]
 # Lets a script drive the real window (clicks, keys, screenshots). For testing only.

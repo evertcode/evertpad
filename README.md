@@ -176,3 +176,8 @@ git push origin v0.1.0
 
 After some minutes, the packages are on the *Releases* page. To get packages with no
 release, open *Actions → Build* and press *Run workflow*.
+
+## License
+
+[MIT](LICENSE). The packages also have the licenses of the libraries that Evertpad uses,
+in `THIRD-PARTY-LICENSES.txt`.

@@ -96,7 +96,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           mkdir "$PACKAGE" dist
-          cp "$PROGRAM.exe" README.md THIRD-PARTY-LICENSES.txt "$PACKAGE"
+          cp "$PROGRAM.exe" README.md LICENSE THIRD-PARTY-LICENSES.txt "$PACKAGE"
           7z a "dist/$PACKAGE.zip" "$PACKAGE"
       - name: Package (macOS)
         if: runner.os == 'macOS'
@@ -104,13 +104,13 @@ jobs:
           mkdir dist
           ./assets/make-app.sh "$PROGRAM" Evertpad.app
           mkdir "$PACKAGE"
-          mv Evertpad.app README.md THIRD-PARTY-LICENSES.txt "$PACKAGE"
+          mv Evertpad.app README.md LICENSE THIRD-PARTY-LICENSES.txt "$PACKAGE"
           ditto -c -k --keepParent "$PACKAGE" "dist/$PACKAGE.zip"
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
           mkdir -p "$PACKAGE/assets" dist
-          cp "$PROGRAM" README.md THIRD-PARTY-LICENSES.txt install.sh "$PACKAGE"
+          cp "$PROGRAM" README.md LICENSE THIRD-PARTY-LICENSES.txt install.sh "$PACKAGE"
           cp assets/evertpad.desktop assets/evertpad.png assets/evertpad.svg "$PACKAGE/assets"
           tar czf "dist/$PACKAGE.tar.gz" "$PACKAGE"
 
